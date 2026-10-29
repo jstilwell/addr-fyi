@@ -35,8 +35,43 @@ describe('checkVpn', () => {
 		const result = await checkVpn(upstreams({}), '185.65.134.1');
 		expect(result).toMatchObject({
 			ok: true,
-			check: { verdict: 'none', tor: false, proxy: false, hosting: false, proxyHeaders: null }
+			check: {
+				verdict: 'none',
+				tor: false,
+				proxy: false,
+				hosting: false,
+				institution: false,
+				proxyHeaders: null
+			}
 		});
+	});
+
+	it('calls a university network a possible VPN, since staff VPNs exit there', async () => {
+		const result = await checkVpn(
+			upstreams({
+				isp: 'University of Virginia',
+				org: 'University of Virginia',
+				as: 'AS225 University of Virginia'
+			}),
+			'128.143.20.111'
+		);
+		expect(result).toMatchObject({
+			ok: true,
+			check: { verdict: 'institution', institution: true }
+		});
+	});
+
+	it('spots a government network by its organisation name alone', async () => {
+		const result = await checkVpn(upstreams({ org: 'Ministry of Finance' }), '185.65.134.1');
+		expect(result).toMatchObject({ ok: true, check: { institution: true } });
+	});
+
+	it('ranks a datacenter flag above a university name', async () => {
+		const result = await checkVpn(
+			upstreams({ hosting: true, isp: 'Stanford University' }),
+			'185.65.134.1'
+		);
+		expect(result).toMatchObject({ ok: true, check: { verdict: 'hosting' } });
 	});
 
 	it('flags a Tor exit ahead of everything else', async () => {
@@ -105,6 +140,7 @@ describe('formatVpn', () => {
 		tor: false,
 		proxy: false,
 		hosting: true,
+		institution: false,
 		proxyHeaders: {},
 		isp: 'M247 Europe SRL',
 		as: 'AS9009 M247 Europe SRL',
@@ -119,6 +155,7 @@ describe('formatVpn', () => {
 			Tor exit: no
 			VPN/proxy: no
 			Datacenter: yes
+			University/government: no
 			Proxy header: none
 			ISP: M247 Europe SRL
 			AS: AS9009 M247 Europe SRL
@@ -134,5 +171,8 @@ describe('formatVpn', () => {
 		).toContain('Proxy header: via: 1.1 squid\nProxy header: forwarded: for=10.9.8.7\n');
 		expect(formatVpn({ ...check, proxyHeaders: null })).not.toContain('Proxy header');
 		expect(formatVpn({ ...check, tor: null })).toContain('Tor exit: unknown');
+		expect(formatVpn({ ...check, verdict: 'none' })).toContain(
+			"Verdict: no known VPN or proxy signals (this can't rule one out)\n"
+		);
 	});
 });

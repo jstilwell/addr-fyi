@@ -60,7 +60,7 @@
 			label: 'vpn',
 			hotkey: 'n',
 			placeholder: 'blank for your own connection, or any IP',
-			hint: 'VPN, proxy, Tor and datacenter signals for an address; your own connection also gets WebRTC and timezone leak checks in this browser',
+			hint: 'VPN, proxy, Tor and datacenter signals for an address; your own connection also gets WebRTC, timezone, round-trip and protocol checks in this browser. A clean result can’t rule a VPN out',
 			input: 'optional',
 			path: (q) => (q ? `/vpn/${encodeSegment(q)}` : '/vpn')
 		},
@@ -390,10 +390,75 @@
 		};
 	}
 
+	/** Shortest of a few round trips to the edge, timed by this browser. */
+	async function browserRtt(): Promise<number | null> {
+		let best = Infinity;
+		for (let i = 0; i < 5; i++) {
+			const start = performance.now();
+			try {
+				await fetch('/health', { cache: 'no-store' });
+			} catch {
+				return null;
+			}
+			best = Math.min(best, performance.now() - start);
+		}
+		return Math.round(best);
+	}
+
+	// A proxy opens its own TCP connection to Cloudflare, so the round trip
+	// Cloudflare times stops at the proxy while the browser's includes the hop
+	// to it. A VPN tunnels the browser's own connection: no gap, nothing seen.
+	async function roundTripCheck(): Promise<BrowserCheck | null> {
+		const label = 'Round trip';
+		const protocol = data.client.httpProtocol;
+		if (!protocol) return null;
+		if (!data.tcpRtt) {
+			return {
+				label,
+				value: `can't compare over ${protocol} (Cloudflare only times TCP connections)`,
+				flagged: false
+			};
+		}
+		const measured = await browserRtt();
+		if (measured === null) return null;
+		const gap = measured - data.tcpRtt;
+		// Allow for Wi-Fi jitter and the Worker's own time.
+		return gap > 50 && measured > 2 * data.tcpRtt
+			? {
+					label,
+					value: `${measured} ms from this browser, but only ${data.tcpRtt} ms on the TCP connection Cloudflare sees — something ${gap} ms away is relaying it, likely a proxy`,
+					flagged: true
+				}
+			: {
+					label,
+					value: `${measured} ms from this browser, ${data.tcpRtt} ms on the TCP connection — no distant proxy relaying it (a VPN tunnel wouldn't show here)`,
+					flagged: false
+				};
+	}
+
+	// Every current browser speaks HTTP/2 or 3 to Cloudflare. HTTP/1.1 means
+	// something decrypted the connection and opened its own: a TLS-inspecting
+	// proxy or security software. Plain-HTTP pages are always HTTP/1.1.
+	function protocolCheck(): BrowserCheck | null {
+		const label = 'Protocol';
+		const protocol = data.client.httpProtocol;
+		if (!protocol || location.protocol !== 'https:') return null;
+		return protocol.startsWith('HTTP/1')
+			? {
+					label,
+					value: `${protocol}, which browsers don't use here unless a proxy or security software is decrypting the connection`,
+					flagged: true
+				}
+			: { label, value: `${protocol}, as expected from a browser`, flagged: false };
+	}
+
 	async function checkBrowser() {
 		if (checkingBrowser) return;
 		checkingBrowser = true;
-		const checks = [timezoneCheck(), await webrtcCheck()];
+		const [webrtc, roundTrip] = await Promise.all([webrtcCheck(), roundTripCheck()]);
+		const checks = [timezoneCheck(), webrtc, roundTrip, protocolCheck()].filter(
+			(check): check is BrowserCheck => check !== null
+		);
 		checkingBrowser = false;
 		// Someone may have typed an address while STUN was answering.
 		if (inputs.vpn.trim() === '') browserChecks = checks;

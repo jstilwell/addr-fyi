@@ -5,8 +5,12 @@
  *    flag (datacenter ranges, where most commercial VPN servers live);
  *  - the Tor Project's list of current exit addresses (IPv4 only), cached for
  *    an hour;
- *  - for the caller's own connection, headers an HTTP proxy adds on the way.
- * The browser-only signals (WebRTC, timezone) are checked by the UI.
+ *  - for the caller's own connection, headers an HTTP proxy adds on the way;
+ *  - whether the network belongs to a university or government, judged by
+ *    its name: their staff VPNs exit there, and no reputation list flags them.
+ * The browser-only signals (WebRTC, timezone, round trip, protocol) are
+ * checked by the UI. None of this can rule a VPN out: one that exits from a
+ * home or business network looks like any other connection.
  */
 
 import { cacheJson, cacheKey, readCachedJson } from '#lib/server/cache.js';
@@ -22,7 +26,11 @@ const TOR_TTL_SECONDS = 3600;
  */
 const PROXY_HEADERS = ['via', 'forwarded', 'x-forwarded-for'];
 
-export type VpnVerdict = 'tor' | 'proxy' | 'hosting' | 'none';
+/** Matched against the ISP, organisation and AS names. */
+const INSTITUTION =
+	/universit|college|school|academ|polytechn|research (and education )?network|government|ministry/i;
+
+export type VpnVerdict = 'tor' | 'proxy' | 'hosting' | 'institution' | 'none';
 
 export type VpnCheck = {
 	ip: string;
@@ -31,6 +39,8 @@ export type VpnCheck = {
 	tor: boolean | null;
 	proxy: boolean;
 	hosting: boolean;
+	/** A university or government network, by name. */
+	institution: boolean;
 	/** null: not checked — only the caller's own connection carries them. */
 	proxyHeaders: Record<string, string> | null;
 	isp: string;
@@ -46,7 +56,8 @@ const VERDICTS: Record<VpnVerdict, string> = {
 	tor: 'Tor exit node',
 	proxy: 'likely a VPN or proxy',
 	hosting: 'possibly a VPN — a datacenter address',
-	none: 'no sign of a VPN or proxy'
+	institution: 'possibly a VPN — a university or government network (on site, or a staff VPN)',
+	none: "no known VPN or proxy signals (this can't rule one out)"
 };
 
 export const proxyHeaders = (headers: Headers): Record<string, string> =>
@@ -91,15 +102,25 @@ export const checkVpn = async (
 	// ip-api resolves hostnames; data.query is the address it actually checked.
 	const tor = data.query.includes(':') || !exits ? null : exits.has(data.query);
 	const proxied = headers !== null && Object.keys(headers).length > 0;
+	const institution = [data.isp, data.org, data.as].some((name) => INSTITUTION.test(name));
 
 	return {
 		ok: true,
 		check: {
 			ip: data.query,
-			verdict: tor ? 'tor' : data.proxy || proxied ? 'proxy' : data.hosting ? 'hosting' : 'none',
+			verdict: tor
+				? 'tor'
+				: data.proxy || proxied
+					? 'proxy'
+					: data.hosting
+						? 'hosting'
+						: institution
+							? 'institution'
+							: 'none',
 			tor,
 			proxy: data.proxy,
 			hosting: data.hosting,
+			institution,
 			proxyHeaders: headers,
 			isp: data.isp,
 			as: data.as,
@@ -117,7 +138,8 @@ export const formatVpn = (c: VpnCheck): string => {
 		`Verdict: ${VERDICTS[c.verdict]}`,
 		`Tor exit: ${yesNo(c.tor)}`,
 		`VPN/proxy: ${yesNo(c.proxy)}`,
-		`Datacenter: ${yesNo(c.hosting)}`
+		`Datacenter: ${yesNo(c.hosting)}`,
+		`University/government: ${yesNo(c.institution)}`
 	];
 	if (c.proxyHeaders) {
 		const found = Object.entries(c.proxyHeaders);
