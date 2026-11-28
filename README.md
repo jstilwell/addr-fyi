@@ -52,6 +52,10 @@ major version. The lookup endpoints (`/find`, `/vpn`, `/whois`, `/dns`, `/weathe
 `/mail`, `/bgp`, `/certs`, `/http`, `/port`) are rate limited per IP (60
 requests/minute); over the limit you get a `429` with `Retry-After`.
 
+The whole API is described as an OpenAPI 3.1 document at
+[`addr.fyi/openapi.json`](https://addr.fyi/openapi.json): import it into
+Postman, Insomnia or Bruno to get every endpoint as a ready-made request.
+
 Opening a tool endpoint in a browser (e.g. `addr.fyi/dns/example.com?type=MX`)
 redirects to the UI with that tool open and the query run, and the UI keeps
 the address bar in sync (`/?tab=dns&q=example.com&type=MX`), so results are
