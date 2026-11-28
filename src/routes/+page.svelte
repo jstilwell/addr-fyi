@@ -866,6 +866,13 @@
 				Every endpoint speaks plaintext to curl and JSON to
 				<code class="text-foreground">Accept: application/json</code>.
 			</p>
+			<p class="text-muted-foreground flex flex-wrap items-center gap-x-2 text-sm">
+				<span>
+					Using Postman, Insomnia or Bruno? Import the
+					<a href={resolve('/openapi.json')} class="text-primary hover:underline">OpenAPI spec</a>
+				</span>
+				<CopyButton text={`${site.url}/openapi.json`} />
+			</p>
 			<dl class="flex flex-col gap-2 text-sm">
 				{#each endpoints as endpoint (endpoint.path)}
 					<div class="flex items-start gap-2 sm:gap-4">

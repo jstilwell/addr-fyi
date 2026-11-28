@@ -3,12 +3,9 @@ import { dev } from '$app/env';
 import { sequence, type Handle } from '@sveltejs/kit/hooks';
 import type { RequestEvent } from '@sveltejs/kit';
 import { site } from '#lib/config/site.js';
+import { LIMITED_ROUTE } from '#lib/server/limits.js';
 import { negotiate } from '#lib/server/respond.js';
 import { responseCache } from '#lib/server/response-cache.js';
-
-/** Routes that call an upstream or open outbound connections (ip-api, RDAP, DoH,
- * Open-Meteo, RIPEstat, CT logs, /http and /port probes). */
-const LIMITED_ROUTE = /^\/(find|vpn|whois|dns|weather|mail|bgp|certs|http|port)(\/|$)/;
 
 const acceptsHtml = (request: Request): boolean =>
 	(request.headers.get('accept') ?? '').includes('text/html');
