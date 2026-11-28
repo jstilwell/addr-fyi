@@ -49,7 +49,7 @@
      matches the content column (max-w-3xl, 768px) so the field stays quiet
      under the tools. -->
 <div class="sky fixed inset-0 -z-10">
-	<AsciiField animate={motion} calm={768} class="size-full opacity-35" />
+	<AsciiField animate={motion} calm={768} class="size-full opacity-25" />
 </div>
 
 <div class="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-12">
