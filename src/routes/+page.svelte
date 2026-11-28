@@ -9,6 +9,7 @@
 	import Panel from '#lib/components/Panel.svelte';
 	import Seo from '#lib/components/Seo.svelte';
 	import { site } from '#lib/config/site.js';
+	import { prefs } from '#lib/prefs.svelte.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -223,8 +224,10 @@
 
 	// Single-key navigation: press a tab's hotkey (its underlined letter) to open it
 	// (and land in its query field). Ignored while typing, so it never steals
-	// keystrokes; Escape leaves a field to get the hotkeys back.
+	// keystrokes; Escape leaves a field to get the hotkeys back. The footer's
+	// hotkeys switch turns it off (speech input otherwise fires tabs).
 	async function onKeydown(event: KeyboardEvent) {
+		if (!prefs.hotkeys) return;
 		const target = event.target as HTMLElement;
 		if (target.closest('input, select, textarea, [contenteditable]')) {
 			if (event.key === 'Escape') target.blur();
@@ -276,6 +279,7 @@
 		running[tool.id] = true;
 		failed[tool.id] = false;
 		outputs[tool.id] = '';
+		announcement = `running ${tool.label}…`;
 		// The browser checks are about this browser, so only for your own connection.
 		if (tool.id === 'vpn') {
 			if (query) browserChecks = null;
@@ -292,6 +296,9 @@
 			failed[tool.id] = true;
 		} finally {
 			running[tool.id] = false;
+			announcement = failed[tool.id]
+				? `${tool.label} failed: ${outputs[tool.id].split('\n')[0].replace(/^Error:\s*/, '')}`
+				: `${tool.label} finished, results below`;
 		}
 	}
 
@@ -524,35 +531,36 @@
 			.join('\n')
 	);
 
-	// The three things whois (RDAP) can resolve — shown as runnable examples in
-	// the whois tab so people see the full range without guessing.
-	const whoisExamples = [
-		{ query: 'example.com', kind: 'a domain' },
-		{ query: '8.8.8.8', kind: 'an IP address' },
-		{ query: 'AS13335', kind: 'an ASN' }
-	];
+	// Runnable examples for the tools that take more than one kind of query, so
+	// people see the full range without guessing: whois (RDAP) resolves three
+	// kinds; dns goes both ways (a name gets records, an IP a reverse PTR).
+	const examples: Record<string, { lead: string; items: { query: string; kind: string }[] }> = {
+		whois: {
+			lead: 'whois accepts a domain, an IP address, or an ASN:',
+			items: [
+				{ query: 'example.com', kind: 'a domain' },
+				{ query: '8.8.8.8', kind: 'an IP address' },
+				{ query: 'AS13335', kind: 'an ASN' }
+			]
+		},
+		dns: {
+			lead: 'dns accepts a domain name or an IP address:',
+			items: [
+				{ query: 'example.com', kind: 'a domain name (forward)' },
+				{ query: '8.8.8.8', kind: 'an IP address (reverse/PTR)' }
+			]
+		}
+	};
 
-	function runWhoisExample(query: string) {
-		inputs.whois = query;
-		void run(tools.find((t) => t.id === 'whois')!);
-	}
-
-	// The dns tool handles both directions — a name gets forward records, an IP
-	// gets a reverse (PTR) lookup — so show one of each as runnable examples.
-	const dnsExamples = [
-		{ query: 'example.com', kind: 'a domain name (forward)' },
-		{ query: '8.8.8.8', kind: 'an IP address (reverse/PTR)' }
-	];
-
-	function runDnsExample(query: string) {
-		inputs.dns = query;
-		void run(tools.find((t) => t.id === 'dns')!);
+	function runExample(toolId: string, query: string) {
+		inputs[toolId] = query;
+		void run(tools.find((t) => t.id === toolId)!);
 	}
 
 	// Clicking the visitor's own AS badge jumps to the whois tab and looks it up.
 	function lookupAsn(asn: number) {
 		activeTab = 'whois';
-		runWhoisExample(`AS${asn}`);
+		runExample('whois', `AS${asn}`);
 	}
 
 	// path: what's shown (with placeholders). example: a concrete, runnable path
@@ -646,11 +654,11 @@
 <p class="sr-only" aria-live="polite">{announcement}</p>
 
 <!-- Hero: the same answer curl gets, rendered. -->
-<section aria-label="Your IP address">
-	<p class="text-muted-foreground mb-3 text-xs tracking-[0.25em] uppercase">
-		<span class="text-ansi-magenta">//</span>
+<section aria-labelledby="ip-heading">
+	<h1 id="ip-heading" class="text-muted-foreground mb-3 text-xs tracking-[0.25em] uppercase">
+		<span class="text-ansi-magenta" aria-hidden="true">//</span>
 		{ipVersionLabel}
-	</p>
+	</h1>
 	<button
 		class="group flex flex-wrap items-center gap-x-4 gap-y-2 text-left"
 		onclick={copyIp}
@@ -674,7 +682,12 @@
 			</Badge>
 		{/if}
 		{#if data.client.asn}
-			<button type="button" onclick={() => lookupAsn(data.client.asn!)} title="Look up this ASN">
+			<button
+				type="button"
+				onclick={() => lookupAsn(data.client.asn!)}
+				title="Look up this ASN"
+				class="relative after:absolute after:inset-x-0 after:-inset-y-2.5"
+			>
 				<Badge
 					variant="outline"
 					class="text-muted-foreground hover:text-foreground hover:border-foreground/30 bg-card/60 gap-1.5 font-normal transition-colors"
@@ -693,16 +706,17 @@
 </section>
 
 <!-- Tools -->
-<Tabs.Root bind:value={activeTab} onValueChange={onTabChange} class="gap-4">
+<Tabs.Root bind:value={activeTab} onValueChange={onTabChange} activationMode="manual" class="gap-4">
 	<!-- Each tab's hotkey letter is underlined, menu-accelerator style. The bar
 	     wraps rather than scrolls, so every tool stays visible. -->
 	<Tabs.List class="h-auto w-full flex-wrap justify-start border-b">
 		{#each menu as item (item.id)}
 			{@const at = item.label.indexOf(item.hotkey)}
-			<Tabs.Trigger value={item.id} aria-keyshortcuts={item.hotkey}>
+			<Tabs.Trigger value={item.id} aria-keyshortcuts={prefs.hotkeys ? item.hotkey : undefined}>
 				<span
 					>{item.label.slice(0, at)}<span
-						class="decoration-foreground/30 underline underline-offset-4">{item.hotkey}</span
+						class={[prefs.hotkeys && 'decoration-foreground/30 underline underline-offset-4']}
+						>{item.hotkey}</span
 					>{item.label.slice(at + 1)}</span
 				>
 			</Tabs.Trigger>
@@ -734,7 +748,7 @@
 						<select
 							bind:value={dnsType}
 							aria-label="Record type"
-							class="border-input h-9 rounded-md border bg-transparent px-2 text-sm"
+							class="border-input dark:bg-input/15 h-9 rounded-md border bg-transparent px-2 text-base md:text-sm"
 						>
 							{#each FORWARD_RECORD_TYPES as type (type)}
 								<option value={type}>{type}</option>
@@ -762,69 +776,35 @@
 					</label>
 				{/if}
 
-				{#if tool.id === 'whois'}
-					<!-- Once a real lookup has run, dim the examples so the actual command
-						     above stands out; hover restores full contrast for clicking. -->
-					<div
-						class="flex flex-col gap-1.5 text-sm transition-opacity {commands.whois
-							? 'opacity-50 hover:opacity-100'
-							: ''}"
-					>
-						<p class="text-muted-foreground text-xs">
-							whois accepts a domain, an IP address, or an ASN:
-						</p>
-						{#each whoisExamples as example (example.query)}
-							{@const command = curlCommand(`${host}/whois/${example.query}`)}
+				{#if examples[tool.id]}
+					{@const { lead, items } = examples[tool.id]}
+					<div class="flex flex-col gap-1.5 text-sm">
+						<p class="text-muted-foreground text-xs">{lead}</p>
+						{#each items as example (example.query)}
+							{@const command = curlCommand(`${host}/${tool.id}/${example.query}`)}
 							<div class="flex flex-wrap items-center gap-x-2">
 								<button
 									type="button"
 									class="text-muted-foreground hover:text-foreground text-left transition-colors"
-									onclick={() => runWhoisExample(example.query)}
+									onclick={() => runExample(tool.id, example.query)}
 								>
 									<span class="text-primary select-none">$&nbsp;</span>{command}
 								</button>
 								<CopyButton text={command} />
-								<span class="text-muted-foreground/70"># {example.kind}</span>
-							</div>
-						{/each}
-					</div>
-				{/if}
-
-				{#if tool.id === 'dns'}
-					<div
-						class="flex flex-col gap-1.5 text-sm transition-opacity {commands.dns
-							? 'opacity-50 hover:opacity-100'
-							: ''}"
-					>
-						<p class="text-muted-foreground text-xs">dns accepts a domain name or an IP address:</p>
-						{#each dnsExamples as example (example.query)}
-							{@const command = curlCommand(`${host}/dns/${example.query}`)}
-							<div class="flex flex-wrap items-center gap-x-2">
-								<button
-									type="button"
-									class="text-muted-foreground hover:text-foreground text-left transition-colors"
-									onclick={() => runDnsExample(example.query)}
-								>
-									<span class="text-primary select-none">$&nbsp;</span>{command}
-								</button>
-								<CopyButton text={command} />
-								<span class="text-muted-foreground/70"># {example.kind}</span>
+								<span class="text-muted-foreground/80"># {example.kind}</span>
 							</div>
 						{/each}
 					</div>
 				{/if}
 
 				{#if commands[tool.id]}
-					<div class="flex flex-col gap-1 text-sm">
+					<div class="flex flex-col gap-1 text-sm" aria-busy={running[tool.id]}>
 						<p class="text-muted-foreground flex items-center gap-2">
 							<span><span class="text-primary select-none">$&nbsp;</span>{commands[tool.id]}</span>
 							<CopyButton text={commands[tool.id]} />
 						</p>
 						{#if running[tool.id]}
-							<div
-								class="bg-sunken flex flex-col gap-2.5 rounded-lg border p-3"
-								aria-label="Waiting for results"
-							>
+							<div class="bg-sunken flex flex-col gap-2.5 rounded-lg border p-3" aria-hidden="true">
 								<Skeleton class="h-3.5 w-2/5" />
 								<Skeleton class="h-3.5 w-3/5" />
 								<Skeleton class="h-3.5 w-1/2" />
@@ -839,7 +819,7 @@
 									: ''}">{outputs[tool.id] || ' '}</pre>
 						{/if}
 					</div>
-				{:else if tool.id !== 'whois' && tool.id !== 'dns'}
+				{:else if !examples[tool.id]}
 					<p class="text-muted-foreground flex items-center gap-2 text-sm">
 						<span
 							><span class="text-primary select-none">$&nbsp;</span>{placeholderCommand(tool)}</span
@@ -854,7 +834,7 @@
 							checked in this browser (curl can't see these):
 						</p>
 						{#if checkingBrowser}
-							<Skeleton class="h-3.5 w-1/2" aria-label="Running browser checks" />
+							<Skeleton class="h-3.5 w-1/2" aria-hidden="true" />
 						{:else if browserChecks}
 							{#each browserChecks as check (check.label)}
 								<p>

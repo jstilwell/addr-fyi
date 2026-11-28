@@ -33,7 +33,10 @@
 	onclick={copy}
 	aria-label={`Copy ${text}`}
 	title="Copy command"
-	class={cn('text-muted-foreground/60 hover:text-foreground shrink-0 transition-colors', className)}
+	class={cn(
+		'text-muted-foreground/60 hover:text-foreground relative shrink-0 transition-colors after:absolute after:-inset-2',
+		className
+	)}
 >
 	{#if copied}
 		<Check class="text-primary size-3.5" aria-hidden="true" />
