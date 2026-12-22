@@ -41,8 +41,10 @@
 	<p class="text-muted-foreground mt-8 text-sm">
 		The plaintext API endpoints live under the <a
 			href={resolve('/')}
-			class="text-primary hover:underline">api tab on the home page</a
-		>, or <code>curl addr.fyi/sitemap</code>
+			class="text-primary hover:underline"
+		>
+			api tab on the home page
+		</a>, or <code>curl addr.fyi/sitemap</code>
 		<CopyButton text="curl addr.fyi/sitemap" class="align-middle" /> for this list.
 	</p>
 </section>

@@ -713,12 +713,13 @@
 		{#each menu as item (item.id)}
 			{@const at = item.label.indexOf(item.hotkey)}
 			<Tabs.Trigger value={item.id} aria-keyshortcuts={prefs.hotkeys ? item.hotkey : undefined}>
-				<span
-					>{item.label.slice(0, at)}<span
+				<span>
+					{item.label.slice(0, at)}<span
 						class={[prefs.hotkeys && 'decoration-foreground/30 underline underline-offset-4']}
-						>{item.hotkey}</span
-					>{item.label.slice(at + 1)}</span
-				>
+					>
+						{item.hotkey}
+					</span>{item.label.slice(at + 1)}
+				</span>
 			</Tabs.Trigger>
 		{/each}
 	</Tabs.List>
@@ -821,9 +822,9 @@
 					</div>
 				{:else if !examples[tool.id]}
 					<p class="text-muted-foreground flex items-center gap-2 text-sm">
-						<span
-							><span class="text-primary select-none">$&nbsp;</span>{placeholderCommand(tool)}</span
-						>
+						<span>
+							<span class="text-primary select-none">$&nbsp;</span>{placeholderCommand(tool)}
+						</span>
 						<CopyButton text={placeholderCommand(tool)} />
 					</p>
 				{/if}
