@@ -55,9 +55,11 @@
 <div class="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-10 px-4 py-8 sm:px-6 sm:py-12">
 	<header class="flex items-center justify-between gap-4">
 		<a href={resolve('/')} class="text-lg font-bold tracking-tight" aria-label="addr.fyi home">
-			<span class="text-ansi-magenta" aria-hidden="true">~/</span><span class="text-glow"
-				>addr.fyi</span
-			><span class={['text-primary ml-0.5', motion && 'cursor-blink']} aria-hidden="true">▊</span>
+			<span class="text-ansi-magenta" aria-hidden="true">~/</span><span class="text-glow">
+				addr.fyi
+			</span><span class={['text-primary ml-0.5', motion && 'cursor-blink']} aria-hidden="true">
+				▊
+			</span>
 		</a>
 		<span class="text-muted-foreground hidden text-sm sm:inline">
 			<span class="text-primary select-none">$</span> curl addr.fyi
